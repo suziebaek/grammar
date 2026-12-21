@@ -86,19 +86,57 @@ def matches_chapter(q, chapter):
 
 LEVEL_TARGET_SCORE = {"하": -3.0, "중": 0.5, "상": 4.0}
 
-def pick_combo_for_qtype(qtype, level, easy_pool, mid_pool, hard_pool):
-    """v6 공식을 역산해서, 이 qtype으로 이 level을 만들려면 A+B+C가 얼마여야 하는지 구하고
-    가장 가까운 조합을 돌려준다. qtype이 이미 T가 높으면(예: 개수 고르기) A+B+C는 적게,
-    T가 낮으면(예: 영작/우리말 전환) A+B+C를 많이 써야 같은 레벨에 도달한다."""
+def max_a_from_point_text(point_text):
+    """선택한 개념 DB 내용으로 A(규칙 개수)의 상한을 구한다 (v7 3장 기준).
+    ☆(예외 규칙) 2개 이상 → 3, 1개 → 2, ☆ 없고 규칙 2개 이상 → 1, 규칙 1개 → 0"""
+    text = point_text or ""
+    n_star = text.count("[특수/예외 용법]")
+    n_rules = text.count("■ [")
+    if n_star >= 2:
+        return 3
+    if n_star == 1:
+        return 2
+    return 1 if n_rules >= 2 else 0
+
+
+def pick_combo_for_qtype(qtype, level, easy_pool, mid_pool, hard_pool, max_a=3, used=None):
+    """등급은 A+B+C 구간(풀)이 정하고, T는 같은 구간 안에서 조합을 고르는 데만 쓴다 (v7 2장).
+    목표 합계 = (목표 점수 − T) + 3.5. qtype의 T가 높으면(예: 개수 고르기) 구간 아래쪽,
+    T가 낮으면(예: 영작/우리말 전환) 구간 위쪽 합계가 배정된다.
+
+    🚀 [v7] 같은 합계의 조합이 여러 개면 예전에는 항상 목록 첫 번째(A가 가장 작은 조합)가
+    뽑혀 A≈0, H 상은 항상 (1,3,3)으로 고정되던 문제를 수정:
+      - 선택한 개념에서 실제로 가능한 A 상한(max_a)을 넘는 조합은 제외
+      - 동점 조합 중 이번 세트에서 덜 쓰인 조합을 무작위로 선택(used 카운터)"""
     t_score = T_SCORES.get(qtype, 0.0)  # 표본 부족/미등록 유형은 평균(0.0)으로 취급
     target = LEVEL_TARGET_SCORE[level]
     needed_sum = (target - t_score) + 3.5
     needed_sum = max(0, min(9, needed_sum))
 
-    # 원래 레벨별 풀(easy/mid/hard) 안에서 합이 needed_sum에 제일 가까운 조합을 우선 사용.
-    # (풀 자체를 벗어나면 레벨 라벨의 의미가 흐려지므로, 풀 내에서만 최적을 찾는다.)
+    # 풀 자체를 벗어나면 등급 의미가 흐려지므로, 풀 안에서만 찾는다.
     pool = {"하": easy_pool, "중": mid_pool, "상": hard_pool}[level]
-    return min(pool, key=lambda comb: abs(sum(comb) - needed_sum))
+    feasible = [c for c in pool if c[0] <= max_a]
+    if not feasible:
+        # 선택 개념으로는 이 등급 구간에 닿을 수 없음(예: 규칙 1개·☆ 없음인데 '상') →
+        # 불가능한 A를 요구하지 않고, 가능한 조합 중 구간에 가장 가까운 것을 배정.
+        # (실제 등급은 AI 보고값으로 다시 판정되어 검토 메모에 표시됨)
+        floor = min(sum(c) for c in pool)
+        cands = [(a, b, c) for a in range(max_a + 1) for b in range(4) for c in range(4)]
+        top = max(sum(c) for c in cands if sum(c) <= floor) if any(sum(c) <= floor for c in cands) else floor
+        feasible = [c for c in cands if sum(c) == top]
+    # 프롬프트 플래그 규칙 4번 '조합 이상'(A=0·총점≥5 / A=3·총점≤4)에 걸리는 조합은 배정하지 않음
+    normal = [c for c in feasible if not ((c[0] == 0 and sum(c) >= 5) or (c[0] == 3 and sum(c) <= 4))]
+    feasible = normal or feasible
+
+    best = min(abs(sum(c) - needed_sum) for c in feasible)
+    ties = [c for c in feasible if abs(abs(sum(c) - needed_sum) - best) < 1e-9]
+    if used is not None:
+        least = min(used.get(c, 0) for c in ties)
+        ties = [c for c in ties if used.get(c, 0) == least]
+    comb = random.choice(ties)
+    if used is not None:
+        used[comb] = used.get(comb, 0) + 1
+    return comb
 
 
 # 🚀 [v6-9] 문항별 D(지문 형식) 배정: B(단서 위치)를 실제로 구현할 수 있는 지문 길이를 함께 지정
@@ -1047,9 +1085,16 @@ with tab1:
             random.shuffle(level_targets)
 
             allocations = {t: [] for t in selected_types}
+            max_a = max_a_from_point_text(point_text)  # 🚀 [v7] 선택 개념에서 가능한 A 상한
+            used_combs = {}                            # 🚀 [v7] 같은 조합 반복 방지
+            if max_a == 0 and "상" in level_targets:
+                st.warning("선택한 소분류가 규칙 1개·☆ 없음이라 '상' 난이도를 만들기 어렵습니다. "
+                           "가능한 가장 높은 조합으로 배정하며, 실제 등급은 '중'으로 나올 수 있습니다. "
+                           "소분류를 더 선택하면 '상' 배정이 가능해집니다.")
             for i, lvl in enumerate(level_targets):
                 qtype_for_this = selected_types[i % len(selected_types)]
-                comb = pick_combo_for_qtype(qtype_for_this, lvl, EASY_POOL, MID_POOL, HARD_POOL)
+                comb = pick_combo_for_qtype(qtype_for_this, lvl, EASY_POOL, MID_POOL, HARD_POOL,
+                                            max_a=max_a, used=used_combs)
                 allocations[qtype_for_this].append({"level": lvl, "comb": comb})
 
             random.shuffle(TOPIC_LIST)
@@ -1098,7 +1143,11 @@ with tab1:
                     all_diff_map[global_q_num] = lvl
                     
                     d = assign_d(b, IS_E_LEVEL)
-                    q_assignments += f"【문제 {global_q_num}】 타겟 난이도: [{lvl}] (조건: A={a}점, B={b}점, C={c}점, D={d}점) | 강제 지문 소재: [{topic}]\n"
+                    # 🚀 [v7] A≤1이면 예외 규칙(☆)을 쓰지 않는 문항이므로 C=3은 'Cell 내 혼동형'으로 명시
+                    c_note = ""
+                    if c == 3:
+                        c_note = " | C3=Cell 내 혼동형(같은 Cell 다른 세부규칙)" if a <= 1 else " | C3=예외형(☆ 활용)"
+                    q_assignments += f"【문제 {global_q_num}】 타겟 난이도: [{lvl}] (조건: A={a}점, B={b}점, C={c}점, D={d}점){c_note} | 강제 지문 소재: [{topic}]\n"
                     global_q_num += 1
 
                 # 🚀 [변경] system/user 분리: 규칙·루브릭·출력형식(고정)은 system,
