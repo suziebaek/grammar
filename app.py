@@ -403,6 +403,27 @@ def validate_batch_json(full_text, point_text, client, is_google_native, target_
         return {}
         
 
+
+# 🚀 [진단] API 오류를 사람이 읽을 수 있게 풀어서 보여 줌 (특히 OpenRouter 402: 무엇이 막았는지)
+def describe_api_error(e):
+    status = getattr(e, "status_code", None)
+    body = getattr(e, "body", None)
+    meta = {}
+    if isinstance(body, dict):
+        err = body.get("error", body)
+        if isinstance(err, dict):
+            meta = err.get("metadata") or {}
+    if status == 402:
+        src = meta.get("limit_source", "") if isinstance(meta, dict) else ""
+        why = {
+            "openrouter_credits": "계정 잔액이 이 요청(진행 중인 다른 요청 포함)을 감당하지 못함 — 같은 키를 동시에 쓰는 사람이 있는지 확인",
+            "openrouter_key_limit": "이 API 키에 걸린 사용 한도가 다 참",
+            "openrouter_workspace_budget": "조직(워크스페이스) 예산이 다 참 — 관리자에게 예산 확인 요청",
+            "openrouter_guardrail_budget": "관리자가 건 가드레일 예산이 다 참 — 관리자에게 확인 요청",
+        }.get(src, "원인 표시 없음")
+        return f"OpenRouter 402 (크레딧·한도) · 막은 곳: {src or '알 수 없음'} → {why}\n원본: {body if body else e}"
+    return str(e)
+
 # ── 데이터 로드 함수 (구글 시트 전용) ────────────────────────────────────────
 
 
@@ -644,6 +665,26 @@ with st.sidebar:
         else:
             st.write("Awaiting data load...")
             
+        # 🚀 [진단] OpenRouter 잔액·키 한도·예산 확인 (입력한 키 기준)
+        st.markdown("---")
+        st.markdown("**💳 OpenRouter 잔액·한도 확인**")
+        if st.button("잔액·한도 확인", use_container_width=True):
+            _k = raw_api_key.strip() if raw_api_key else ""
+            if not _k.startswith("sk-or-"):
+                st.error("OpenRouter 키(sk-or-로 시작)를 위에 먼저 입력하세요.")
+            else:
+                import requests as _rq
+                _h = {"Authorization": f"Bearer {_k}"}
+                for _name, _url in (("계정 잔액 (/credits)", "https://openrouter.ai/api/v1/credits"),
+                                    ("이 키의 한도·예산 (/key)", "https://openrouter.ai/api/v1/key")):
+                    try:
+                        _r = _rq.get(_url, headers=_h, timeout=15)
+                        st.caption(f"{_name} · HTTP {_r.status_code}")
+                        st.json(_r.json())
+                    except Exception as _e:
+                        st.error(f"{_name} 조회 실패: {_e}")
+                st.caption("credits: total_credits − total_usage = 남은 잔액 / key: limit_remaining(키 한도), budgets·effective_budget(조직 예산)")
+
         # 6. Validator Standalone Test (단독 검수기)
         st.markdown("---")
         st.markdown("**🔎 검수 로직 단독 테스트**")
@@ -1205,7 +1246,7 @@ with tab1:
                         all_qtype_map[q_num] = qtype
                 
                 except Exception as e:
-                    st.error(f"{qtype} 유형 생성 중 에러 발생: {e}")
+                    st.error(f"{qtype} 유형 생성 중 에러 발생: {describe_api_error(e)}")
 
             # 🚀 [추가] 0. META 산수/플래그 코드 재검증 (LLM 자체 판단은 1차 참고용)
             if all_generated_dict:
@@ -1299,7 +1340,7 @@ with tab1:
                             
                     except Exception as e:
                         validation_debug_logs.append(f"🔺 [통합 재생성 실패] API 통신 또는 파싱 오류 발생: {e}")
-                        st.error(f"⚠️ 문제 {q_nums_str}번 통합 재생성 중 예외 발생: {e}")
+                        st.error(f"⚠️ 문제 {q_nums_str}번 통합 재생성 중 예외 발생: {describe_api_error(e)}")
 
             # ── 3. 최종 후처리 및 UI 파싱 준비 ──
             progress.progress(1.0, text="✅ 최종 렌더링 준비 중...")
