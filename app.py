@@ -62,7 +62,7 @@ CHAPTER_KEYWORDS = {
     "동사의 종류": ["목적격보어", "사역", "지각동사", "4형식", "문장 구조", "자동사"],
     "문장의 형식": ["목적격보어", "사역", "지각동사", "4형식", "문장 구조", "자동사"],
     "시제": ["시제", "동사변화"],
-    "조동사": ["조동사", "가정법"],
+    "조동사": ["조동사"],  # 🚀 [27봄] 가정법 제외: 26겨울·27봄 교재 모두 조동사 챕터에 가정법 없음
     "수동태": ["수동태"],
     "태": ["수동태"],
     "to 부정사/동명사": ["to부정사", "동명사"],
@@ -268,6 +268,12 @@ SEMESTER_CONCEPT_SHEETS = {
     "2026-겨울": {
         "H": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=145738329#gid=145738329",
         "E": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=152808366#gid=152808366",
+    },
+    # 🚀 [27봄] 27봄 교재는 26가을 교재와 같아서 같은 개념 DB 탭을 함께 씁니다.
+    #    27봄 전용 탭을 따로 만들면 아래 두 주소만 그 탭 주소로 바꾸면 됩니다.
+    "2027-봄": {
+        "H": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=2091792319#gid=2091792319",
+        "E": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=811386633#gid=811386633",
     },
     "2026-가을": {
         "H": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=2091792319#gid=2091792319",
@@ -547,7 +553,8 @@ with st.sidebar:
     
     selected_model = st.selectbox(
         "🤖 출제 인공지능 엔진 모델",
-        options=["anthropic/claude-sonnet-4.6", "anthropic/claude-sonnet-5.5", "google/gemini-2.5-flash-lite"],
+        # 🚀 [27봄] claude-sonnet-4.6 제외: 2027년 2월 17일 이후 종료 예정이라 27봄 학기 중 오류 가능
+        options=["anthropic/claude-sonnet-5.5", "google/gemini-2.5-flash-lite"],
         help="생성에 사용할 모델 선택, 시험가동 시 gemini-2.5-flash-lite 선택. claude-sonnet-5.5는 생각 과정이 항상 켜진 최신 모델입니다."
     )
     # 🚀 [v6-12] 생각 과정이 항상 켜진 모델(Sonnet 5.5)은 사고 깊이(effort)로 비용·속도 조절
