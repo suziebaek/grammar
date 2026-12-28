@@ -40,9 +40,14 @@ from doc_formatter import build_exam_docx  # 🚀 [v6-10] 출판 형식 Word 출
 # 🚀 [v6-12] 생각 과정이 항상 켜진 모델: temperature 지정 불가, 출력 한도에 생각 분량 포함
 REASONING_MODELS = {"anthropic/claude-sonnet-5.5"}
 
+# 🚀 [402 대응] OpenRouter는 요청마다 '최대 출력 토큰'만큼 금액을 미리 잡아 동시 진행 예산(in-flight budget)에서 뺌.
+#    생각 깊이별로 출력 한도를 나눠 미리 잡는 금액을 줄임 (low 12000 / medium 16000 / high 20000)
+REASONING_MAX_TOKENS = {"low": 12000, "medium": 16000, "high": 20000}
+
 def gen_call_kwargs(model, temperature, max_tokens, effort="low"):
     if model in REASONING_MODELS:
-        return {"max_tokens": max(max_tokens, 20000), "extra_body": {"reasoning": {"effort": effort}}}
+        return {"max_tokens": max(max_tokens, REASONING_MAX_TOKENS.get(effort, 20000)),
+                "extra_body": {"reasoning": {"effort": effort}}}
     return {"temperature": temperature, "max_tokens": max_tokens}
 
 TOPIC_LIST = [
@@ -416,6 +421,7 @@ def describe_api_error(e):
     if status == 402:
         src = meta.get("limit_source", "") if isinstance(meta, dict) else ""
         why = {
+            "openrouter_in_flight_budget": "동시 진행 예산 초과 — 같은 계정에서 동시에 돌고 있는 요청이 많음(다른 사람·이전 실행 포함). 2~3분 뒤 다시 시도하거나 크레딧을 충전하면 예산이 늘어남",
             "openrouter_credits": "계정 잔액이 이 요청(진행 중인 다른 요청 포함)을 감당하지 못함 — 같은 키를 동시에 쓰는 사람이 있는지 확인",
             "openrouter_key_limit": "이 API 키에 걸린 사용 한도가 다 참",
             "openrouter_workspace_budget": "조직(워크스페이스) 예산이 다 참 — 관리자에게 예산 확인 요청",
@@ -423,6 +429,34 @@ def describe_api_error(e):
         }.get(src, "원인 표시 없음")
         return f"OpenRouter 402 (크레딧·한도) · 막은 곳: {src or '알 수 없음'} → {why}\n원본: {body if body else e}"
     return str(e)
+
+# 🚀 [402 대응] 동시 진행 예산 초과(in_flight_budget_exhausted)면 Retry-After만큼 기다렸다가 다시 시도
+def _inflight_retry_after(e):
+    body = getattr(e, "body", None)
+    if getattr(e, "status_code", None) != 402 or not isinstance(body, dict):
+        return None
+    err = body.get("error", body)
+    meta = err.get("metadata", {}) if isinstance(err, dict) else {}
+    if not isinstance(meta, dict) or meta.get("limit_source") != "openrouter_in_flight_budget":
+        return None
+    try:
+        return min(int((meta.get("headers") or {}).get("Retry-After", 60)), 180)
+    except Exception:
+        return 60
+
+def create_with_inflight_retry(client, max_waits=2, **kwargs):
+    for attempt in range(max_waits + 1):
+        try:
+            return client.chat.completions.create(**kwargs)
+        except Exception as e:
+            wait = _inflight_retry_after(e)
+            if wait is None or attempt == max_waits:
+                raise
+            box = st.empty()
+            for sec in range(wait, 0, -1):
+                box.info(f"⏳ OpenRouter 동시 진행 예산이 잠시 꽉 찼습니다. {sec}초 뒤 자동으로 다시 시도합니다 ({attempt + 1}/{max_waits})")
+                time.sleep(1)
+            box.empty()
 
 # ── 데이터 로드 함수 (구글 시트 전용) ────────────────────────────────────────
 
@@ -1224,7 +1258,8 @@ with tab1:
                         except Exception:
                             result_text = response.text
                     else:
-                        response = client.chat.completions.create(
+                        response = create_with_inflight_retry(
+                            client,
                             model=selected_model,
                             messages=[
                                 {"role": "system", "content": system_prompt},
@@ -1313,7 +1348,8 @@ with tab1:
                             except Exception:
                                 retry_result_text = res.text.strip()
                         else:
-                            response = client.chat.completions.create(
+                            response = create_with_inflight_retry(
+                                client,
                                 model=selected_model,
                                 messages=[
                                     {"role": "system", "content": retry_system_prompt},
