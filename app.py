@@ -263,23 +263,24 @@ QUESTIONS_SHEET_URL = "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbN
 E_QUESTIONS_SHEET_URL = "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=543727737#gid=543727737"
 
 # 🚀 [학기 선택] 학기별 개념 DB(concept_hierarchy) 탭 주소
-# 새 학기를 추가할 때는 이 사전에 한 줄 추가하면 됩니다. 맨 위 학기가 기본 선택값입니다.
+# 새 학기를 추가할 때는 이 사전에 한 줄 추가하면 됩니다. 기본 선택 학기는 DEFAULT_SEMESTER로 정합니다.
 SEMESTER_CONCEPT_SHEETS = {
-    "2026-겨울": {
-        "H": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=145738329#gid=145738329",
-        "E": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=152808366#gid=152808366",
-    },
-    # 🚀 [27봄] 27봄 교재는 26가을 교재와 같아서 같은 개념 DB 탭을 함께 씁니다.
-    #    27봄 전용 탭을 따로 만들면 아래 두 주소만 그 탭 주소로 바꾸면 됩니다.
-    "2027-봄": {
-        "H": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=2091792319#gid=759244373",
-        "E": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=811386633#gid=811386633",
-    },
     "2026-가을": {
         "H": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=2091792319#gid=2091792319",
         "E": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=811386633#gid=811386633",
     },
+    "2026-겨울": {
+        "H": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=145738329#gid=145738329",
+        "E": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=152808366#gid=152808366",
+    },
+    # 🚀 [27봄] H는 27봄 전용 탭(gid 759244373). E는 27봄 E 탭을 만들 때까지 26가을 E 탭 사용.
+    #    ⚠️ 주소를 바꿀 때는 '?gid=' 뒤 숫자를 바꿔야 합니다(앱은 첫 번째 gid 숫자를 읽음).
+    "2027-봄": {
+        "H": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=759244373#gid=759244373",
+        "E": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=811386633#gid=811386633",
+    },
 }
+DEFAULT_SEMESTER = "2026-겨울"  # 🚀 기본 선택 학기 (학기가 바뀌면 이 값만 바꾸면 됨)
 
 def _reset_chapter_selection():
     # 학기가 바뀌면 이전 학기의 챕터/Cell/소분류 선택값이 남지 않도록 초기화
@@ -587,7 +588,7 @@ with st.sidebar:
 with st.sidebar:
     st.markdown("---")
     st.markdown("### 📚 학기(교재) 선택")
-    SEMESTER = st.selectbox("학기", list(SEMESTER_CONCEPT_SHEETS.keys()), index=0, key="semester",
+    SEMESTER = st.selectbox("학기", list(SEMESTER_CONCEPT_SHEETS.keys()), index=list(SEMESTER_CONCEPT_SHEETS.keys()).index(DEFAULT_SEMESTER), key="semester",
                             label_visibility="collapsed", on_change=_reset_chapter_selection)
     st.markdown("### 🎚️ 타겟 레벨 선택")
     
