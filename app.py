@@ -272,7 +272,7 @@ SEMESTER_CONCEPT_SHEETS = {
     # 🚀 [27봄] 27봄 교재는 26가을 교재와 같아서 같은 개념 DB 탭을 함께 씁니다.
     #    27봄 전용 탭을 따로 만들면 아래 두 주소만 그 탭 주소로 바꾸면 됩니다.
     "2027-봄": {
-        "H": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=2091792319#gid=2091792319",
+        "H": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=2091792319#gid=759244373",
         "E": "https://docs.google.com/spreadsheets/d/1gSMH96-BB8sjs4FbNy8bb_KSnP8zOpBQPQ_6Q4ylZ90/edit?gid=811386633#gid=811386633",
     },
     "2026-가을": {
